@@ -1,1 +1,0 @@
-vlc http://127.0.0.1/vod/bunny.m3u8
