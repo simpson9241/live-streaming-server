@@ -1,7 +1,13 @@
 #! /bin/bash
 n=0
+script_dir=$(cd -- "$(dirname -- "$BASH_SOURCE")" && pwd) || exit 1
 
-function install(){
+function install()(
+	set -e
+	if [[ -e /etc/nginx/nginx.conf || -L /etc/nginx/nginx.conf ]]; then
+		echo "Existing configuration found. Skipping legacy install." >&2
+		return 1
+	fi
 	sudo apt-get install ffmpeg;
 	sudo apt-get update;
 	sudo apt-get -y install autoconf automake build-essential libass-dev libfreetype6-dev libgpac-dev libsdl1.2-dev libtheora-dev libtool libva-dev libvdpau-dev libvorbis-dev libx11-dev libxext-dev libxfixes-dev pkg-config texi2html zlib1g-dev;
@@ -25,7 +31,7 @@ function install(){
 	wget http://download.videolan.org/pub/x264/snapshots/x264-snapshot-20191217-2245-stable.tar.bz2;
 	tar xjvf x264-snapshot-20191217-2245-stable.tar.bz2;
 	cd x264-snapshot-20191217-2245-stable;
-	PATH="$PATH:$HOME/bin" ./configure -- prefix="$HOME/ffmpeg_build" --bindir="$HOME/bin" --enable-static;
+	PATH="$PATH:$HOME/bin" ./configure --prefix="$HOME/ffmpeg_build" --bindir="$HOME/bin" --enable-static;
 	make;
 	make install;
 	make distclean;
@@ -57,8 +63,8 @@ function install(){
 	make clean;
 	cd ~/ffmpeg_sources;
 	wget http://ffmpeg.org/releases/ffmpeg-snapshot.tar.bz2;
-	tar xjvf ffmpeg-shapshot.tar.bz2;
-	cd ~/ffmpeg;
+	tar xjvf ffmpeg-snapshot.tar.bz2;
+	cd ~/ffmpeg_sources/ffmpeg;
 	#PATH: 바이너리 파일을 찾기 위한 경로 설정
 	#PKG_CONFIG_PATH: 패키지를 찾기 위한 경로 설정
 	#prefix: configure에 필요한 구성 파일들이 속해있는 경로 설정
@@ -69,7 +75,7 @@ function install(){
 	#--bindir: 경로에 있는 바이너리 파일 설치
 	#--enable-gpl: GPL 코드 사용 허가(Generic Public License)
 	#--enable-nonfree: nonfree 코드 사용 허가
-	PATH="$HOME/bin:$PATH" PKG_CONFIG_PATH="$HOME/ffmpeg_build/lib/pkgconfig" ./configure --prefix="$HOME/ffmpeg_build" --pkg-config-flags="--static" --extra-cflags="-I$HOME/ffmpeg_buld/include" --extra-ldflags="-L$HOME/ffmpeg_build/lib" --extra-libs="-lpthread -lm" --bindir="$HOME/bin" --enable-gpl --enable-libass --enable-libfdk-aac --enable-libfreetype --enable-libmp3lame --enable-libmfx --enable-libopus --enable-libtheora --enable-libvorbis --enable-libvpx --enable-libx264 --enable-nonfree;
+	PATH="$HOME/bin:$PATH" PKG_CONFIG_PATH="$HOME/ffmpeg_build/lib/pkgconfig" ./configure --prefix="$HOME/ffmpeg_build" --pkg-config-flags="--static" --extra-cflags="-I$HOME/ffmpeg_build/include" --extra-ldflags="-L$HOME/ffmpeg_build/lib" --extra-libs="-lpthread -lm" --bindir="$HOME/bin" --enable-gpl --enable-libass --enable-libfdk-aac --enable-libfreetype --enable-libmp3lame --enable-libmfx --enable-libopus --enable-libtheora --enable-libvorbis --enable-libvpx --enable-libx264 --enable-nonfree;
 	make;
 	make install;
 	make distclean;
@@ -136,36 +142,51 @@ function install(){
 	sudo make;
 	sudo make install;
 
-	mkdir ~/vod;
-	sudo chmod 777 ~/vod;
-}
+	mkdir -p -m 750 "$HOME/vod"
+)
 
-function nginx_config(){
-	sudo chmod 777 /etc/nginx/nginx.conf;
-	sudo cat /etc/nginx/nginx.conf configure.txt > /etc/nginx/nginx.conf;
-}
+# Stage beside nginx.conf so relative includes resolve during validation.
+function nginx_config()(
+	local target=${1:-/etc/nginx/nginx.conf}
+	local template=${2:-"$script_dir/configure.txt"}
+	local candidate backup
+	[[ -s "$template" && -f "$template" ]] || return 1
+	sudo test -f "$target" && sudo test ! -L "$target" || return 1
+	candidate=$(sudo mktemp "$target.new.XXXXXX") || return 1
+	trap 'sudo rm -f -- "$candidate"' EXIT
+	sudo install -m 600 -- "$template" "$candidate" || return 1
+	sudo nginx -t -c "$candidate" || return 1
+	backup=$(sudo mktemp "$target.bak.XXXXXX") || return 1
+	sudo cp -- "$target" "$backup" || {
+		sudo rm -f -- "$backup"
+		return 1
+	}
+	printf 'Backup: %s\n' "$backup"
+	sudo mv -T -- "$candidate" "$target" || return 1
+	trap - EXIT
+)
 
 function server_control(){
 	i=0
 
-	while [ $i -ne 4 ]
+	while [[ $i != 4 ]]
 	do
-		echo "1. Run Server  2. Restart Server  3. Stop Server  4. Exit"
+		echo "1. Run Server  2. Reload Server  3. Stop Server  4. Exit"
 		echo "Input: "
-		read i
-		if [ $i -eq 1 ]
+		read -r i || break
+		if [[ $i == 1 ]]
 		then
 			cd /etc/nginx/;
 			sudo nginx;
-		elif [ $i -eq 2 ]
+		elif [[ $i == 2 ]]
 		then
 			cd /etc/nginx
 			sudo nginx -s reload;
-		elif [ $i -eq 3 ]
+		elif [[ $i == 3 ]]
 		then
 			cd /etc/nginx;
 			sudo nginx -s stop;
-		elif [ $i -gt 4 -o $i -lt 1 ]
+		elif [[ $i != 4 ]]
 		then
 			echo "Invalid Input!"
 		else
@@ -177,21 +198,23 @@ function server_control(){
 
 function stream(){
 	echo "Enter the path of the source file : "
-	read path
+	IFS= read -r path || return 1
 	echo "Enter the address of the server : "
-	read address
-	ffmpeg -re -i ${path} -vcodec copy -loop -1 -c:a aac -b:a 160k -ar 44100 -f flv ${address};
+	IFS= read -r address || return 1
+	ffmpeg -re -i "$path" -vcodec copy -loop -1 -c:a aac -b:a 160k -ar 44100 -f flv "$address";
 
 }
 
 function make_vod(){
 	echo "Enter username : "
-	read name
+	read -r name || return 1
+	[[ $name =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
 	echo "Enter the path of the source file : "
-	read path
+	IFS= read -r path || return 1
 	echo "Enter the name of the output file : "
-	read output
-	ffmpeg -i ${path} -bsf:v h264_mp4toannexb -c:v libx264 -c:a aac -hls_time 2 -hls_list_size 0 /home/${name}/vod/${output}.m3u8;
+	IFS= read -r output || return 1
+	[[ -n $output && $output != */* ]] || return 1
+	ffmpeg -i "$path" -bsf:v h264_mp4toannexb -c:v libx264 -c:a aac -hls_time 2 -hls_list_size 0 "/home/$name/vod/$output.m3u8";
 
 }
 
@@ -212,34 +235,47 @@ function uninstall(){
 
 }
 
-while [ $n -ne 6 ]
+[[ "$BASH_SOURCE" == "$0" ]] || return 0
+if [[ ${1:-} == --configure ]]; then
+	nginx_config
+	exit $?
+fi
+
+while [[ $n != 6 ]]
 do
 	echo "1. Install  2. Control Server  3. Stream  4. Make VOD  5. Uninstall  6. Exit"
 	echo "Input: "
-	read n
-	if [ $n -eq 1 ]
+	read -r n || break
+	if [[ $n == 1 ]]
 	then
+		read -r -p "Legacy system install. Type INSTALL to continue: " confirm || break
+		[[ $confirm == INSTALL ]] || continue
 		install
-		nginx_config
-		echo "Install and Configuration Complete"
-	elif [ $n -eq 2 ]
+		if [[ $? == 0 ]] && nginx_config; then
+			echo "Install and Configuration Complete"
+		else
+			echo "Install or configuration failed" >&2
+		fi
+	elif [[ $n == 2 ]]
 	then
 		server_control
-	elif [ $n -eq 3 ]
+	elif [[ $n == 3 ]]
 	then
 		stream
-	elif [ $n -eq 4 ]
+	elif [[ $n == 4 ]]
 	then
 		make_vod
-	elif [ $n -eq 5 ]
+	elif [[ $n == 5 ]]
 	then
+		read -r -p "Remove system packages and files. Type REMOVE to continue: " confirm || break
+		[[ $confirm == REMOVE ]] || continue
 		uninstall
 		echo "Uninstall Complete"
-	elif [ $n -gt 6 -o $n -lt 1 ]
+	elif [[ $n != 6 ]]
 	then
 		echo "Invalid Input!"
 	else
-		echo "Exiting Prgram"
+		echo "Exiting Program"
 	fi
 done
 

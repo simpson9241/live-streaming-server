@@ -14,7 +14,7 @@ rtmp{
 	#가상 서버에 대한 설정 구성
 	server{
 		#포트 명시
-		listen 1935;
+		listen 127.0.0.1:1935;
 
 		#chunk 크기 설정
 		chunk_size 4096;
@@ -66,7 +66,7 @@ http {
 	server {
 		
 		#listen: IP 주소 또는 포트에 대해 설정
-	        listen       80;
+	        listen       127.0.0.1:80;
 
 		#server_name: 가상 서버의 이름을 설정
         	server_name  localhost;
