@@ -15,6 +15,7 @@ events {
 }
 
 rtmp{
+	access_log off;
 	#가상 서버에 대한 설정 구성
 	server{
 		#포트 명시
