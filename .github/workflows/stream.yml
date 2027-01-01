@@ -1,0 +1,23 @@
+name: Loopback streaming
+on:
+  push:
+    branches: [refactor-original]
+permissions:
+  contents: read
+jobs:
+  stream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch Ubuntu binaries without starting a system NGINX
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          cd "$RUNNER_TEMP"
+          apt-get download nginx nginx-common libnginx-mod-rtmp
+          for package in *.deb; do dpkg-deb -x "$package" "$RUNNER_TEMP/dist"; done
+      - run: bash test.sh
+      - run: timeout 120 bash integration.sh

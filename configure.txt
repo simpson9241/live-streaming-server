@@ -1,3 +1,7 @@
+load_module /usr/lib/nginx/modules/ngx_rtmp_module.so;
+pid nginx.pid;
+error_log stderr;
+
 #worker_processes: nginx 프로세스 실행 가능 수
 worker_processes  1;
 
@@ -39,7 +43,7 @@ rtmp{
 			hls on;
 
 			#hls 경로 설정
-			hls_path /home/example/vod/;
+			hls_path /LAB/vod/;
 
 			#hls 세그먼트 자동 삭제 비활성화
 			hls_cleanup off;
@@ -49,6 +53,12 @@ rtmp{
 
 #http: http 웹 서버에 대한 동작 설정
 http {
+	access_log off;
+	client_body_temp_path tmp/client;
+	proxy_temp_path tmp/proxy;
+	fastcgi_temp_path tmp/fastcgi;
+	uwsgi_temp_path tmp/uwsgi;
+	scgi_temp_path tmp/scgi;
 	
 	#/etc/mime.types 파일을 include 하면서 file name의 맵핑된 데이터를 불러옴
 	include       mime.types;
@@ -66,7 +76,7 @@ http {
 	server {
 		
 		#listen: IP 주소 또는 포트에 대해 설정
-	        listen       127.0.0.1:80;
+	        listen       127.0.0.1:8080;
 
 		#server_name: 가상 서버의 이름을 설정
         	server_name  localhost;
@@ -81,7 +91,7 @@ http {
     		location /vod/ {
 	
 			#Request에 대한 root 경로를 설정
-                	root /home/example/;
+			root /LAB/;
 		
         	}
 
