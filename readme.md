@@ -14,10 +14,13 @@ RTMP는 TCP 1935를 사용한다. HLS에서는 플레이어가 HTTP 8080으로 `
 
 ## 먼저 안전하게 확인하기
 
-**보존용 main에서 설치 메뉴를 실행하지 않는다.** 기존 설정과 사용자 파일을 잃을 수 있다. 이 안내는 `refactor-original` 기준이다.
+실습에는 [main 브랜치](https://github.com/simpson9241/live-streaming-server/tree/main)의 [실행 스크립트](./livestream.sh)와 [설정 템플릿](./configure.txt)을 사용한다.
+
+> **경고** 2020년 구현을 보존한 [original 태그](https://github.com/simpson9241/live-streaming-server/tree/original)는 열람 전용이다. 해당 버전의 스크립트를 실행하면 시스템 설정이 비워지거나 사용자 파일과 패키지가 삭제될 수 있다.
 
 ```bash
-git switch refactor-original
+git clone --branch main https://github.com/simpson9241/live-streaming-server.git
+cd live-streaming-server
 bash -n livestream.sh
 bash test.sh
 ```
@@ -26,7 +29,7 @@ bash test.sh
 
 ## 사용자 전용 실습 환경 준비
 
-Bash, GNU coreutils, nginx 실행 파일이 PATH에 있어야 한다. 일반 사용자로 진행하고 sudo로 스크립트를 실행하지 않는다. 다른 서비스가 1935 또는 8080을 사용한다면 중단하고 별도 환경을 준비한다. 아래는 Ubuntu 패키지 기본 위치를 가정한다. 패키지를 별도로 풀었다면 `integration.sh`처럼 모듈과 mime.types 경로를 바꾼다.
+Bash, GNU coreutils, nginx 실행 파일이 PATH에 있어야 한다. 일반 사용자로 진행하고 sudo로 스크립트를 실행하지 않는다. 다른 서비스가 1935 또는 8080을 사용한다면 중단하고 별도 환경을 준비한다. 아래는 Ubuntu 패키지 기본 위치를 가정한다. 패키지를 별도로 풀었다면 [통합 테스트](./integration.sh)처럼 모듈과 mime.types 경로를 바꾼다.
 
 ```bash
 (
@@ -66,8 +69,8 @@ bash livestream.sh --restore nginx.conf.bak.A1b2C3
 
 ## 검증 범위
 
-Git Bash에서 문법과 임시 파일 회귀 검사를 실행했다. Windows에서는 디렉터리 모드 검사를 모의 처리한다. Ubuntu CI는 임시 홈과 루프백에서 합성 H.264/AAC, RTMP 직접 중계, HTTP HLS 목록·TS 수신과 영상 디코딩, 파일 VOD 및 설정 복원을 검사한다. OBS·VLC GUI, 원격 접속, 실제 운영 환경과 장시간 부하는 검증하지 않았다.
+Git Bash에서 문법과 임시 파일 회귀 검사를 실행했다. Windows에서는 디렉터리 모드 검사를 모의 처리한다. [GitHub Actions](https://github.com/simpson9241/live-streaming-server/actions/workflows/stream.yml?query=branch%3Amain)는 main에 푸시하거나 main 대상 풀 리퀘스트를 열고 갱신할 때 Ubuntu에서 실행된다. [테스트 작업](./.github/workflows/stream.yml)은 임시 홈과 루프백에서 합성 H.264/AAC, RTMP 직접 중계, HTTP HLS 목록·TS 수신과 영상 디코딩, 파일 VOD 및 설정 복원을 검사한다. OBS·VLC GUI, 원격 접속, 실제 운영 환경과 장시간 부하는 검증하지 않았다.
 
 ## 출처
 
-2020년 8월 12일부터 9월 1일까지 study master 16742fe1826b91f7c90fc9e91f7c0b2f47c59d72의 livestreamingserver 관련 커밋 54개를 루트로 옮겼다. main은 초기 bash_files부터 통합 스크립트까지 작성자 이름·시각·메시지를 보존한다. 개인 이메일은 GitHub 비공개 주소로, 홈 경로와 사설 IP는 예시 값으로 바꿨다. 개선 브랜치는 기존 송출·변환 함수와 메뉴 구조를 유지하면서 시스템 설정과 분리하고 777 권한 부여 및 같은 파일로의 리다이렉션을 제거했다.
+2020년 8월 12일부터 9월 1일까지 study master 16742fe1826b91f7c90fc9e91f7c0b2f47c59d72의 livestreamingserver 관련 커밋 54개를 루트로 옮겼다. `original` 태그는 초기 `bash_files`부터 통합 스크립트까지 작성자 이름·시각·메시지를 보존한다. 개인 이메일은 GitHub 비공개 주소로, 홈 경로와 사설 IP는 예시 값으로 바꿨다. `main`은 기존 송출·변환 함수와 메뉴 구조를 유지하면서 시스템 설정과 분리하고 777 권한 부여 및 같은 파일로의 리다이렉션을 제거했다.
